@@ -21,6 +21,12 @@ import {
   serverTimestamp,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {
+  getMessaging,
+  getToken,
+  isSupported,
+  onMessage
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 
 const config = window.YISHKA_FIREBASE_CONFIG;
 const configReady = config && [
@@ -176,6 +182,47 @@ if (!configReady) {
     }
   }
 
+  async function activerWebPush() {
+    try {
+      const supporte=await isSupported();
+      if (!supporte || !("serviceWorker" in navigator)) return false;
+      if (!config.vapidKey) return false;
+      if (Notification.permission==="default") {
+        const permission=await Notification.requestPermission();
+        if (permission!=="granted") return false;
+      } else if (Notification.permission==="denied") {
+        return false;
+      }
+
+      const registration=await navigator.serviceWorker.ready;
+      const messaging=getMessaging(app);
+      const token=await getToken(messaging,{
+        vapidKey:config.vapidKey,
+        serviceWorkerRegistration:registration
+      });
+      if (!token || !uid) return false;
+
+      await setDoc(doc(db,"users",uid,"notifications","webpush"),{
+        token,
+        navigateur:navigator.userAgent,
+        modifieLe:serverTimestamp()
+      },{merge:true});
+
+      onMessage(messaging,payload=>{
+        if (Notification.permission==="granted") {
+          new Notification(payload.notification?.title||"Yishka Couture",{
+            body:payload.notification?.body||"Nouvelle notification",
+            icon:"./yishka-couture-logo.png"
+          });
+        }
+      });
+      return true;
+    } catch (erreur) {
+      setSyncStatus("Erreur de synchronisation",false,`${erreur.code||"Erreur"} : ${erreur.message||erreur}`);
+      return false;
+    }
+  }
+
   function ecouterFirestore(uidActuel) {
     stopClients = onSnapshot(collection(db,"users",uidActuel,"clients"),snapshot=>{
       const clients = snapshot.docs.map(item=>{
@@ -207,6 +254,7 @@ if (!configReady) {
       rafraichirApplication();
     });
 
+
     stopReglages = onSnapshot(doc(db,"users",uidActuel,"reglages","principal"),snapshot=>{
       if (!snapshot.exists()) return;
       const data=snapshot.data();
@@ -225,7 +273,6 @@ if (!configReady) {
     if (stopClients) stopClients();
     if (stopCommandes) stopCommandes();
     if (stopReglages) stopReglages();
-    stopClients=stopCommandes=stopReglages=null;
   }
 
   onAuthStateChanged(auth,async utilisateur=>{
@@ -246,6 +293,7 @@ if (!configReady) {
     try {
       await verifierMigration(uid);
       ecouterFirestore(uid);
+      activerWebPush();
     } catch (erreur) {
       setSyncStatus("Erreur de synchronisation",false,`${erreur.code||"Erreur"} : ${erreur.message||erreur}`);
     }
@@ -266,6 +314,7 @@ if (!configReady) {
     localStorage.removeItem("commandes");
     localStorage.removeItem("yishkaSauvegardeAutomatique");
     localStorage.removeItem("yishkaDerniereSauvegarde");
+    localStorage.removeItem("historique");
     await signOut(auth);
     window.location.reload();
   });

@@ -132,6 +132,31 @@ function lireSauvegardeAutomatique() {
   } catch (_) {
     return null;
   }
+  function compterModificationEtProposerSauvegarde() {
+    const depuisExport = localStorage.getItem("yishkaDerniereSauvegarde");
+    if (depuisExport) {
+      const dateDerniere = new Date(depuisExport);
+      if (Number.isFinite(dateDerniere.getTime())) {
+        const jours = (Date.now()-dateDerniere.getTime())/86400000;
+        if (jours >= 7) {
+          window.setTimeout(()=>afficherRappelSauvegarde("Il est recommandé d’effectuer une sauvegarde externe : cela fait plus de 7 jours."),1500);
+          return;
+        }
+      }
+    }
+
+    const compte = Number(localStorage.getItem("yishkaModificationsDepuisSauvegarde")||0)+1;
+    localStorage.setItem("yishkaModificationsDepuisSauvegarde",String(compte));
+    if (compte >= 10) {
+      localStorage.setItem("yishkaModificationsDepuisSauvegarde","0");
+      window.setTimeout(()=>afficherRappelSauvegarde("Vous avez effectué 10 modifications : créez une sauvegarde externe."),1500);
+    }
+  }
+
+  function afficherRappelSauvegarde(message) {
+    if (!confirm(message+"\n\nVoulez-vous créer la sauvegarde maintenant ?")) return;
+    exporterDonnees();
+  }
 }
 async function obtenirTauxActuel() {
   const response = await fetch("https://open.er-api.com/v6/latest/USD", {cache:"no-store"});
@@ -164,7 +189,7 @@ function activerOnglet(id) {
 function rappelExportHtml() {
   const derniere = localStorage.getItem("yishkaDerniereSauvegarde");
   if (!derniere) {
-    return `<div class="panel soon-card"><b>Aucune sauvegarde récente</b><br><span class="muted">Exportez les données pour protéger les modifications.</span><br><button id="export-rappel" class="secondary small" type="button">Exporter maintenant</button></div>`;
+    return `<div class="panel soon-card"><b>Aucune sauvegarde récente</b><br><span class="muted">Créez une copie externe pour protéger les modifications.</span><br><button id="export-rappel" class="secondary small" type="button">Sauvegarder maintenant</button></div>`;
   }
   const deltaMs = Date.now() - new Date(derniere).getTime();
   const jours = Number.isFinite(deltaMs) ? Math.floor(deltaMs / 86400000) : 0;
@@ -172,7 +197,7 @@ function rappelExportHtml() {
     `Dernière sauvegarde il y a ${jours} jour${jours>1?"s":""}`;
   return `<div class="panel ${jours>=7?"danger-card":"soon-card"}">
     <b>${texte}</b>
-    ${jours>=7?`<div class="rouge">Une nouvelle sauvegarde est recommandée.</div><button id="export-rappel" class="secondary small" type="button">Exporter maintenant</button>`:""}
+    ${jours>=7?`<div class="rouge">Une nouvelle sauvegarde est recommandée.</div><button id="export-rappel" class="secondary small" type="button">Sauvegarder maintenant</button>`:""}
   </div>`;
 }
 function toast(message) {
@@ -188,6 +213,8 @@ function afficherTableau() {
   const commandes = chargerCommandes();
   const clients = chargerClients();
   const aujourd = aujourdhui();
+  const moisActuel = aujourd.slice(0,7);
+  const moisSelectionne = contenu.dataset.mois || moisActuel;
   const dans7 = new Date();
   dans7.setDate(dans7.getDate()+7);
   const limite = `${dans7.getFullYear()}-${String(dans7.getMonth()+1).padStart(2,"0")}-${String(dans7.getDate()).padStart(2,"0")}`;
@@ -197,10 +224,18 @@ function afficherTableau() {
   const enRetard = rappels.filter(c => c.dateLivraison < aujourd);
   const prochains = rappels.filter(c => c.dateLivraison >= aujourd && c.dateLivraison <= limite);
   let encaisse = 0, reste = 0;
+  let encaisseMoisRapport = 0;
+  let nombreCommandesMois = 0;
+  let nombreLivreesMois = 0;
   commandes.forEach(c => {
+    const moisPaiementsActuels=(c.paiements||[])
+      .filter(p=>p.date&&p.date.startsWith(moisActuel));
+    encaisse+=moisPaiementsActuels.reduce((s,p)=>s+Number(p.montant||0),0);
     const moisPaiements = (c.paiements || [])
-      .filter(p => p.date && p.date.startsWith(aujourd.slice(0,7)));
-    encaisse += moisPaiements.reduce((s,p) => s + Number(p.montant || 0),0);
+      .filter(p => p.date && p.date.startsWith(moisSelectionne));
+    encaisseMoisRapport += moisPaiements.reduce((s,p)=>s+Number(p.montant||0),0);
+    if (c.dateReception && c.dateReception.startsWith(moisSelectionne)) nombreCommandesMois++;
+    if (c.statut==="Livré" && c.dateLivraison && c.dateLivraison.startsWith(moisSelectionne)) nombreLivreesMois++;
     reste += Math.max(0, Number(c.prix||0)-totalPaye(c));
   });
 
@@ -210,6 +245,20 @@ function afficherTableau() {
     <div class="metric"><span>Encaissé ce mois</span><strong>${money(encaisse)} FC</strong></div>
     <div class="metric"><span>Reste à percevoir</span><strong>${money(reste)} FC</strong></div>
   </div>
+  <section class="panel rapport-mensuel">
+    <div class="section-head">
+      <h2>Rapport mensuel</h2>
+      <label>Mois
+        <input id="mois-rapport" type="month" value="${echapper(moisSelectionne)}">
+      </label>
+    </div>
+    <div class="metrics rapport-metrics">
+      <div class="metric"><span>Encaissé</span><strong>${money(encaisseMoisRapport)} FC</strong></div>
+      <div class="metric"><span>Commandes reçues</span><strong>${nombreCommandesMois}</strong></div>
+      <div class="metric"><span>Commandes livrées</span><strong>${nombreLivreesMois}</strong></div>
+      <div class="metric"><span>Reste global</span><strong>${money(reste)} FC</strong></div>
+    </div>
+  </section>
   ${rappelExportHtml()}
   <div class="section-head"><h2>Livraisons à surveiller</h2></div>
   <div class="grid">`;
@@ -233,7 +282,7 @@ function afficherTableau() {
   }
   html += `</div>
   <div class="card-actions" style="margin-top:16px">
-    <button id="btn-export" class="secondary" type="button">Exporter les données</button>
+    <button id="btn-export" class="secondary" type="button">Sauvegarde externe</button>
     <button id="btn-import" class="secondary" type="button">Importer une sauvegarde</button>
     <button id="btn-restaurer-auto" class="secondary" type="button">Restaurer la sauvegarde automatique</button>
   </div>`;
@@ -243,6 +292,10 @@ function afficherTableau() {
   document.getElementById("btn-restaurer-auto").addEventListener("click", restaurerSauvegardeAutomatique);
   const exportRappel = document.getElementById("export-rappel");
   if (exportRappel) exportRappel.addEventListener("click", exporterDonnees);
+  document.getElementById("mois-rapport")?.addEventListener("change", event=>{
+    contenu.dataset.mois=event.target.value;
+    afficherTableau();
+  });
 }
 function carteRappel(c, texte, classe) {
   const cliente = chargerClients().find(cl => cl.id === c.clienteId);
@@ -360,6 +413,7 @@ function enregistrerClient(e) {
   const index = clients.findIndex(c => c.id === id);
   if (index >= 0) clients[index] = data; else clients.push(data);
   sauverClients(clients);
+  compterModificationEtProposerSauvegarde();
   window.dispatchEvent(new CustomEvent("yishka-client-upsert",{detail:data}));
   toast(index >= 0?"Client modifié":"Client enregistré");
   afficherFicheCliente(id);
@@ -397,8 +451,10 @@ function modifierClient(id) {
 function supprimerClient(id) {
   if (!confirm("Supprimer ce client et toutes ses commandes ?")) return;
   const commandesClient = chargerCommandes().filter(c=>c.clienteId===id);
+  const nomClient=chargerClients().find(c=>c.id===id)?.nom||"";
   sauverClients(chargerClients().filter(c => c.id !== id));
   sauverCommandes(chargerCommandes().filter(c => c.clienteId !== id));
+  compterModificationEtProposerSauvegarde();
   window.dispatchEvent(new CustomEvent("yishka-client-delete",{detail:id}));
   commandesClient.forEach(commande=>{
     window.dispatchEvent(new CustomEvent("yishka-commandes-delete",{detail:commande.id}));
@@ -457,7 +513,7 @@ function formulaireCommande(c) {
   const clients = chargerClients();
   const taux = chargerTaux();
   const tauxCommande = c.tauxChange > 0 ? Number(c.tauxChange) : taux.valeur;
-  let html = `<form id="form-commande" data-id="${c.id||""}" data-photo="${echapper(c.photo||"")}">
+  let html = `<form id="form-commande" data-id="${c.id||""}" data-photo="${echapper(c.photo||"")}" data-photos="${echapper(JSON.stringify(c.photos||[]))}">
     <label>Client<select name="clienteId" required>${clients.map(cl=>`<option value="${cl.id}" ${cl.id===c.clienteId?"selected":""}>${echapper(cl.nom)} (${cl.genre==="Homme"?"Homme":"Femme"})</option>`).join("")}</select></label>
     <div class="form-grid">
       <label>Type d'habit<input name="habit" required value="${echapper(c.habit)}"></label>
@@ -465,10 +521,10 @@ function formulaireCommande(c) {
     </div>
     <label>Modèle / détails<textarea name="modele">${echapper(c.modele||"")}</textarea></label>
     <div class="photo-modele">
-      <label>Photo du modèle
-        <input id="photo-modele" type="file" accept="image/*" capture="environment">
+      <label>Photos du modèle (maximum 3)
+        <input id="photo-modele" type="file" accept="image/*" multiple>
       </label>
-      <img id="photo-modele-preview" class="hidden" alt="Aperçu du modèle">
+      <div id="photos-modele-preview" class="photos-modele-preview"></div>
     </div>
     <div class="form-grid">
       <label>Date de réception<input name="dateReception" type="date" value="${echapper(c.dateReception)}"></label>
@@ -505,23 +561,51 @@ function activerFormCommande() {
   const form = document.getElementById("form-commande");
   if (!form) return;
   const photoInput = form.querySelector("#photo-modele");
-  const photoPreview = form.querySelector("#photo-modele-preview");
-  if (form.dataset.photo) {
-    photoPreview.src = form.dataset.photo;
-    photoPreview.classList.remove("hidden");
+  const photosPreview = form.querySelector("#photos-modele-preview");
+  let photosEnCours=[];
+  try {
+    photosEnCours=JSON.parse(form.dataset.photos||"[]");
+  } catch (_) {
+    photosEnCours=[];
   }
-  if (photoInput) {
-    photoInput.addEventListener("change", () => {
-      const fichier = photoInput.files && photoInput.files[0];
-      if (!fichier) return;
-      redimensionnerPhoto(fichier).then(resultat=>{
-        form.dataset.photo=resultat;
-        photoPreview.src=resultat;
-        photoPreview.classList.remove("hidden");
-      }).catch(erreur=>{
-        photoInput.value="";
-        alert(erreur.message);
+  if (!photosEnCours.length && form.dataset.photo) photosEnCours=[form.dataset.photo];
+  function afficherPreviewsPhotos() {
+    photosPreview.innerHTML=photosEnCours.map((photo,index)=>
+      `<div class="photo-apercu-wrap">
+        <img src="${echapper(photo)}" alt="Photo ${index+1} du modèle">
+        <button type="button" class="photo-remove" data-index="${index}" aria-label="Retirer cette photo">×</button>
+      </div>`
+    ).join("");
+    photosPreview.querySelectorAll(".photo-remove").forEach(bouton=>{
+      bouton.addEventListener("click",()=>{
+        photosEnCours.splice(Number(bouton.dataset.index),1);
+        form.dataset.photos=JSON.stringify(photosEnCours);
+        afficherPreviewsPhotos();
       });
+    });
+  }
+  afficherPreviewsPhotos();
+  if (photoInput) {
+    photoInput.addEventListener("change", async () => {
+      const fichiers=Array.from(photoInput.files||[]);
+      if (!fichiers.length) return;
+      const placesRestantes=3-photosEnCours.length;
+      if (placesRestantes<=0) {
+        alert("Maximum trois photos par commande.");
+        photoInput.value="";
+        return;
+      }
+      for (const fichier of fichiers.slice(0,placesRestantes)) {
+        try {
+          const resultat=await redimensionnerPhoto(fichier);
+          photosEnCours.push(resultat);
+          form.dataset.photos=JSON.stringify(photosEnCours);
+          afficherPreviewsPhotos();
+        } catch (erreur) {
+          alert(erreur.message);
+        }
+      }
+      photoInput.value="";
     });
   }
   const tauxInput = document.getElementById("taux-commande");
@@ -579,13 +663,15 @@ function activerFormCommande() {
       modele:f.modele.value.trim(), dateReception:f.dateReception.value, dateLivraison:f.dateLivraison.value,
       prix:Number(f.prix.value), paiements:existante?.paiements || [],
       statut:f.statut?.value || existante?.statut || "En attente",
-      photo:f.dataset.photo || "",
+      photo: (()=>{try{return JSON.parse(f.dataset.photos||"[]")[0]||f.dataset.photo||"";}catch(_){return f.dataset.photo||"";}})(),
+      photos: (()=>{try{return JSON.parse(f.dataset.photos||"[]");}catch(_){return f.dataset.photo?[f.dataset.photo]:[];}})(),
       tauxChange:Number(document.getElementById("taux-commande")?.value || chargerTaux().valeur)
     };
     if (!existante && acompte>0) data.paiements.push({date:aujourdhui(),montant:acompte,tauxChange:data.tauxChange});
     const index = commandes.findIndex(c => c.id === id);
     if (index>=0) commandes[index]=data; else commandes.push(data);
     sauverCommandes(commandes);
+    compterModificationEtProposerSauvegarde();
     window.dispatchEvent(new CustomEvent("yishka-commandes-upsert",{detail:data}));
     toast(index>=0?"Commande modifiée":"Commande enregistrée");
     afficherCommandes();
@@ -600,7 +686,10 @@ function carteCommande(c) {
   return `<div class="card carte-commande ${late?"danger-card":""}" data-recherche="${echapper(recherche)}" data-statut="${echapper(c.statut||"En attente")}" data-retard="${late?"true":"false"}">
     <div class="section-head"><h3>${echapper(cl?.nom||"Client inconnu")}</h3><span class="status ${late?"late":c.statut==="Livré"?"done":""}">${echapper(late?"En retard":c.statut)}</span></div>
     <div><b>${echapper(c.habit||"Habit")}</b></div>
-    ${c.photo?`<img class="photo-modele-carte" src="${echapper(c.photo)}" alt="Modèle de ${echapper(c.habit||"l'habit")}">`:""}
+    ${(()=>{
+      const photos=c.photos&&c.photos.length?c.photos:(c.photo?[c.photo]:[]);
+      return photos.length?`<div class="photos-modele-carte">${photos.map((photo,index)=>`<img src="${echapper(photo)}" alt="Photo ${index+1} du modèle">`).join("")}</div>`:"";
+    })()}
     <div class="muted">Livraison : ${dateFr(c.dateLivraison)} · <b>${c.statut==="Livré"?"Livrée":echapper(texteLivraison(c.dateLivraison))}</b></div>
     <div>Prix : ${montantDouble(c.prix,c.tauxChange)} · Payé : ${money(paye)} FC</div>
     <div class="${reste?"rouge":"vert"}"><b>${reste?`Reste : ${montantDouble(reste,c.tauxChange)}`:"Soldé"}</b></div>
@@ -624,7 +713,9 @@ function afficherFormCommande(id) {
 }
 function supprimerCommande(id) {
   if (!confirm("Supprimer définitivement cette commande ?")) return;
+  const habit=chargerCommandes().find(c=>c.id===id)?.habit||"";
   sauverCommandes(chargerCommandes().filter(c => c.id !== id));
+  compterModificationEtProposerSauvegarde();
   window.dispatchEvent(new CustomEvent("yishka-commandes-delete",{detail:id}));
   toast("Commande supprimée");
   afficherCommandes();
@@ -691,6 +782,7 @@ function ajouterPaiement(id) {
     commande.paiements = commande.paiements || [];
     commande.paiements.push({date:aujourdhui(),montant,tauxChange:getTaux()});
     sauverCommandes(commandes);
+    compterModificationEtProposerSauvegarde();
     window.dispatchEvent(new CustomEvent("yishka-commandes-upsert",{detail:commande}));
     toast("Paiement enregistré");
     afficherCommandes();
@@ -713,7 +805,7 @@ function restaurerSauvegardeAutomatique() {
   afficherTableau();
 }
 
-function exporterDonnees() {
+async function exporterDonnees() {
   const contenuExport = {
     version:1,
     exporteLe:new Date().toISOString(),
@@ -721,14 +813,39 @@ function exporterDonnees() {
     commandes:chargerCommandes(),
     tauxChange:chargerTaux()
   };
+  const nomFichier=`yishka-couture-${aujourdhui()}.json`;
   const blob = new Blob([JSON.stringify(contenuExport,null,2)],{type:"application/json"});
+  const fichier = new File([blob],nomFichier,{type:"application/json"});
+  localStorage.setItem("yishkaDerniereSauvegarde", new Date().toISOString());
+  localStorage.setItem("yishkaModificationsDepuisSauvegarde","0");
+
+  if (navigator.canShare && navigator.canShare({files:[fichier]})) {
+    try {
+      await navigator.share({
+        title:"Sauvegarde Yishka Couture",
+        text:"Sauvegarde de mes données Yishka Couture",
+        files:[fichier]
+      });
+      toast("Sauvegarde prête");
+    } catch (erreur) {
+      if (erreur.name !== "AbortError") telechargerSauvegarde(blob,nomFichier);
+      else toast("Sauvegarde annulée");
+    }
+  } else {
+    telechargerSauvegarde(blob,nomFichier);
+  }
+}
+
+function telechargerSauvegarde(blob,nomFichier) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
   lien.href=url;
-  lien.download=`yishka-couture-${aujourdhui()}.json`;
+  lien.download=nomFichier;
+  lien.style.display="none";
+  document.body.appendChild(lien);
   lien.click();
-  URL.revokeObjectURL(url);
-  localStorage.setItem("yishkaDerniereSauvegarde", new Date().toISOString());
+  lien.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
   toast("Sauvegarde exportée");
 }
 function importerDonnees(event) {
@@ -848,9 +965,68 @@ document.getElementById("theme-select").addEventListener("change", event => appl
 
 mettreAJourTauxDefaut();
 creerSauvegardeAutomatique();
+localStorage.removeItem("historique");
 afficherTableau();
 actualiserStatutReseau();
 actualiserStatutSynchronisation();
+
+async function demanderNotifications() {
+  if (!("Notification" in window)) {
+    alert("Les notifications ne sont pas prises en charge par ce navigateur.");
+    return;
+  }
+  const permission=await Notification.requestPermission();
+  if (permission==="granted") {
+    localStorage.setItem("yishkaNotifications","true");
+    document.getElementById("btn-notifications").textContent="Rappels activés";
+    verifierRappelsLivraisons();
+  } else {
+    localStorage.setItem("yishkaNotifications","false");
+    alert("Les notifications ont été refusées. Elles peuvent être réactivées dans les réglages du navigateur.");
+  }
+}
+
+async function verifierRappelsLivraisons() {
+  if (!("Notification" in window) || Notification.permission!=="granted") return;
+  if (localStorage.getItem("yishkaNotifications")!=="true") return;
+
+  const cleJour="yishkaNotificationJour";
+  if (localStorage.getItem(cleJour)===aujourdhui()) return;
+
+  const commandes=chargerCommandes();
+  const enRetard=[];
+  const prochaines=[];
+  commandes.forEach(commande=>{
+    if (!commande.dateLivraison || commande.statut==="Livré") return;
+    const jours=joursJusquaLivraison(commande.dateLivraison);
+    if (jours<0) enRetard.push(commande);
+    else if (jours<=3) prochaines.push(commande);
+  });
+
+  if (!enRetard.length && !prochaines.length) return;
+  const titre=enRetard.length
+    ? `${enRetard.length} livraison(s) en retard`
+    : `${prochaines.length} livraison(s) prochaine(s)`;
+  const details=[...enRetard,...prochaines].slice(0,3).map(c=>c.habit||"Habit").join(", ");
+
+  if (navigator.serviceWorker?.ready) {
+    const registration=await navigator.serviceWorker.ready;
+    await registration.showNotification("Yishka Couture",{
+      body:details||titre,
+      tag:"yishka-livraisons",
+      renotify:true,
+      icon:"./yishka-couture-logo.png",
+      badge:"./yishka-couture-logo.png"
+    });
+  }
+  localStorage.setItem(cleJour,aujourdhui());
+}
+
+document.getElementById("btn-notifications")?.addEventListener("click",demanderNotifications);
+if (localStorage.getItem("yishkaNotifications")==="true") {
+  document.getElementById("btn-notifications").textContent="Rappels activés";
+  verifierRappelsLivraisons();
+}
 
 window.addEventListener("yishka-data-updated",()=>{
   const themeEnregistre=localStorage.getItem("yishkaTheme");
