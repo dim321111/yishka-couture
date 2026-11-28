@@ -1,0 +1,13 @@
+{
+  "name": "Yishka Couture",
+  "short_name": "Yishka Couture",
+  "description": "Gestion des clients, mesures, commandes et livraisons",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#11173a",
+  "theme_color": "#11173a",
+  "icons": [
+    {"src": "yishka-couture-logo.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

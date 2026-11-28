@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11173a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Yishka Couture">
+  <title>Yishka Couture</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="yishka-couture-logo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img class="brand-logo" src="yishka-couture-logo.png" alt="Yishka Couture">
+      <div>
+        <p class="eyebrow">Gestion de l'atelier</p>
+        <h1>Yishka Couture</h1>
+        <span id="statut-reseau" class="network-status">Vérification...</span>
+        <span id="statut-synchronisation" class="sync-status">Vérification Firebase...</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <label class="theme-menu">Thème
+        <select id="theme-select" aria-label="Choisir un thème">
+          <option value="clair">Doré clair</option>
+          <option value="sombre">Bleu nuit</option>
+          <option value="vibrant">Fuchsia doré</option>
+        </select>
+      </label>
+      <button id="btn-install" class="secondary hidden" type="button">Installer l'application</button>
+      <button id="btn-logout" class="secondary hidden" type="button">Déconnexion</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Navigation principale">
+    <button id="btn-tableau" class="tab active" type="button">Tableau de bord</button>
+    <button id="btn-clients" class="tab" type="button">Clients</button>
+    <button id="btn-commandes" class="tab" type="button">Commandes</button>
+  </nav>
+
+  <main id="contenu" class="contenu"></main>
+  <div id="new-data-banner" class="new-data-banner hidden">
+    <span>Nouvelles données reçues</span>
+    <button id="btn-refresh-data" type="button" class="secondary small">Actualiser</button>
+  </div>
+  <input id="import-fichier" type="file" accept=".json,application/json" hidden>
+  <div id="auth-overlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-card">
+      <h2 id="auth-title">Connexion Yishka Couture</h2>
+      <p id="auth-message" class="muted">Connectez-vous pour synchroniser les données entre vos appareils.</p>
+      <label>Email
+        <input id="auth-email" type="email" autocomplete="username" required>
+      </label>
+      <label>Mot de passe
+        <input id="auth-password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Se connecter</button>
+    </form>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+  <script type="module" src="firebase-sync.js"></script>
+</body>
+</html>
