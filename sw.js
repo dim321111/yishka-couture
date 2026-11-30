@@ -22,7 +22,7 @@ messaging.onBackgroundMessage(payload=>{
   });
 });
 
-const CACHE = "yishka-couture-v26";
+const CACHE = "yishka-couture-v29";
 const ASSETS = [
   "./",
   "./index.html",

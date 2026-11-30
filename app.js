@@ -132,31 +132,31 @@ function lireSauvegardeAutomatique() {
   } catch (_) {
     return null;
   }
-  function compterModificationEtProposerSauvegarde() {
-    const depuisExport = localStorage.getItem("yishkaDerniereSauvegarde");
-    if (depuisExport) {
-      const dateDerniere = new Date(depuisExport);
-      if (Number.isFinite(dateDerniere.getTime())) {
-        const jours = (Date.now()-dateDerniere.getTime())/86400000;
-        if (jours >= 7) {
-          window.setTimeout(()=>afficherRappelSauvegarde("Il est recommandé d’effectuer une sauvegarde externe : cela fait plus de 7 jours."),1500);
-          return;
-        }
+}
+function compterModificationEtProposerSauvegarde() {
+  const depuisExport = localStorage.getItem("yishkaDerniereSauvegarde");
+  if (depuisExport) {
+    const dateDerniere = new Date(depuisExport);
+    if (Number.isFinite(dateDerniere.getTime())) {
+      const jours = (Date.now()-dateDerniere.getTime())/86400000;
+      if (jours >= 7) {
+        window.setTimeout(()=>afficherRappelSauvegarde("Il est recommandé d’effectuer une sauvegarde externe : cela fait plus de 7 jours."),1500);
+        return;
       }
     }
-
-    const compte = Number(localStorage.getItem("yishkaModificationsDepuisSauvegarde")||0)+1;
-    localStorage.setItem("yishkaModificationsDepuisSauvegarde",String(compte));
-    if (compte >= 10) {
-      localStorage.setItem("yishkaModificationsDepuisSauvegarde","0");
-      window.setTimeout(()=>afficherRappelSauvegarde("Vous avez effectué 10 modifications : créez une sauvegarde externe."),1500);
-    }
   }
 
-  function afficherRappelSauvegarde(message) {
-    if (!confirm(message+"\n\nVoulez-vous créer la sauvegarde maintenant ?")) return;
-    exporterDonnees();
+  const compte = Number(localStorage.getItem("yishkaModificationsDepuisSauvegarde")||0)+1;
+  localStorage.setItem("yishkaModificationsDepuisSauvegarde",String(compte));
+  if (compte >= 10) {
+    localStorage.setItem("yishkaModificationsDepuisSauvegarde","0");
+    window.setTimeout(()=>afficherRappelSauvegarde("Vous avez effectué 10 modifications : créez une sauvegarde externe."),1500);
   }
+}
+
+function afficherRappelSauvegarde(message) {
+  if (!confirm(message+"\n\nVoulez-vous créer la sauvegarde maintenant ?")) return;
+  exporterDonnees();
 }
 async function obtenirTauxActuel() {
   const response = await fetch("https://open.er-api.com/v6/latest/USD", {cache:"no-store"});
@@ -284,13 +284,11 @@ function afficherTableau() {
   <div class="card-actions" style="margin-top:16px">
     <button id="btn-export" class="secondary" type="button">Sauvegarde externe</button>
     <button id="btn-import" class="secondary" type="button">Importer une sauvegarde</button>
-    <button id="btn-restaurer-auto" class="secondary" type="button">Restaurer la sauvegarde automatique</button>
-  </div>`;
+    <button id="btn-restaurer-auto" class="secondary" type="button">Restaurer la sauvegarde automatique</button>  </div>`;
   contenu.innerHTML = html;
   document.getElementById("btn-export").addEventListener("click", exporterDonnees);
   document.getElementById("btn-import").addEventListener("click", () => document.getElementById("import-fichier").click());
-  document.getElementById("btn-restaurer-auto").addEventListener("click", restaurerSauvegardeAutomatique);
-  const exportRappel = document.getElementById("export-rappel");
+  document.getElementById("btn-restaurer-auto").addEventListener("click", restaurerSauvegardeAutomatique);  const exportRappel = document.getElementById("export-rappel");
   if (exportRappel) exportRappel.addEventListener("click", exporterDonnees);
   document.getElementById("mois-rapport")?.addEventListener("change", event=>{
     contenu.dataset.mois=event.target.value;
@@ -876,7 +874,6 @@ window.afficherCommandes=afficherCommandes;
 window.afficherFormCommande=afficherFormCommande;
 window.supprimerCommande=supprimerCommande;
 window.ajouterPaiement=ajouterPaiement;
-
 document.getElementById("btn-tableau").addEventListener("click",afficherTableau);
 document.getElementById("btn-clients").addEventListener("click",afficherClients);
 document.getElementById("btn-commandes").addEventListener("click",afficherCommandes);
